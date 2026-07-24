@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>ARSENGRADER</title>
+  <link rel="stylesheet" href="css/arsengrader.css" />
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <h1>ARSENGRADER</h1>
+      <p class="auth-sub">Логин и пароль — прогресс сохранится</p>
+
+      <div class="auth-tabs">
+        <button type="button" id="tab-login" class="auth-tab active">Вход</button>
+        <button type="button" id="tab-register" class="auth-tab">Регистрация</button>
+      </div>
+
+      <form id="login-form" class="auth-form">
+        <label>Логин<input id="login-user" type="text" required autocomplete="username" maxlength="24" /></label>
+        <label>Пароль<input id="login-password" type="password" required autocomplete="current-password" minlength="4" /></label>
+        <p id="login-error" class="auth-error"></p>
+        <button type="submit" class="auth-btn">Войти</button>
+      </form>
+
+      <form id="register-form" class="auth-form hidden">
+        <label>Логин<input id="reg-user" type="text" required autocomplete="username" maxlength="24" minlength="3" /></label>
+        <label>Пароль<input id="reg-password" type="password" required autocomplete="new-password" minlength="4" /></label>
+        <p id="reg-error" class="auth-error"></p>
+        <button type="submit" class="auth-btn">Создать аккаунт</button>
+      </form>
+
+      <button type="button" id="guest-btn" class="guest-btn">Играть без аккаунта</button>
+    </div>
+  </div>
+
+  <div id="game-wrap" class="game-wrap hidden">
+    <div id="topbar" class="topbar">
+      <span id="user-label" class="user-label">Гость</span>
+      <button type="button" id="btn-save" class="bar-btn">Сохранить</button>
+      <button type="button" id="btn-account" class="bar-btn">Аккаунт</button>
+    </div>
+    <canvas id="game"></canvas>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script src="js/arsengrader.js"></script>
+</body>
+</html>
