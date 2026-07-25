@@ -1,0 +1,41 @@
+﻿КАК ЗАГРУЗИТЬ НА GITHUB PAGES
+================================
+
+Репозиторий: https://github.com/Arsen2707/arsengrader
+Сайт:        https://arsen2707.github.io/arsengrader/
+
+ЧТО ЗАГРУЗИТЬ (все файлы из этой папки в КОРЕНЬ репозитория):
+
+Обязательные:
+  index.html          - главная страница (откроется по адресу /)
+  arsengrader.html    - то же самое (запасной адрес)
+  arsengrader.css     - стили
+  arsengrader.js      - логика игры
+  api.js              - авторизация / сохранения
+
+Звуки (нужны оба варианта — в корне и в папке sounds):
+  click.mp3
+  music.mp3
+  win.mp3
+  fail.mp3
+  sounds/click.mp3
+  sounds/music.mp3
+  sounds/win.mp3
+  sounds/fail.mp3
+
+НЕ нужно загружать:
+  README.md (можно оставить, но не заменяет index.html)
+  папки css/ и js/ — для Pages всё лежит плоско в корне
+
+ШАГИ В GITHUB:
+1. Открой https://github.com/Arsen2707/arsengrader
+2. Если там старые файлы — удали их или замени
+3. Upload files → перетащи ВСЁ содержимое этой папки (включая sounds/)
+4. Commit changes
+5. Settings → Pages → Source: Deploy from a branch → branch main, folder / (root)
+6. Подожди 1–2 минуты и открой https://arsen2707.github.io/arsengrader/
+7. На телефоне: Ctrl+F5 / очисти кэш браузера, если видишь старую версию
+
+Или залей ZIP: C:\Users\User\burmalda-learn\arsengrader-github.zip
+(распакуй и загрузи содержимое в корень репозитория)
+

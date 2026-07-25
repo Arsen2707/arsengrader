@@ -96,7 +96,10 @@
   let dpr = 1;
   let contentTop = 130;
   let layout = "wide";
-
+  let isPhone = false;
+  let bottomReserve = 24;
+  let outlineThickness = OUTLINE_THICKNESS;
+  let pageVisible = true;
   let balance = 1000;
   let betStr = "100";
   let chanceStr = "50";
@@ -155,6 +158,233 @@
     logout: null,
   };
 
+  // === AUDIO (from alias project: click.mp3 + music) ===
+  const audioPrefs = {
+    enabled: true,
+    volume: 0.4,
+    sfxVolume: 0.5,
+    unlocked: false,
+  };
+  const AUDIO_KEY = "arsengrader_audio_v1";
+  const audioPanel = document.getElementById("audio-panel");
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, Number(v) || 0));
+  }
+
+  function loadAudioPrefs() {
+    try {
+      const raw = localStorage.getItem(AUDIO_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (typeof data.enabled === "boolean") audioPrefs.enabled = data.enabled;
+      if (typeof data.volume === "number") audioPrefs.volume = clamp01(data.volume);
+      if (typeof data.sfxVolume === "number") audioPrefs.sfxVolume = clamp01(data.sfxVolume);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function saveAudioPrefs() {
+    localStorage.setItem(
+      AUDIO_KEY,
+      JSON.stringify({
+        enabled: audioPrefs.enabled,
+        volume: audioPrefs.volume,
+        sfxVolume: audioPrefs.sfxVolume,
+      })
+    );
+  }
+
+  function updateAudioUI() {
+    const musicPct = Math.round(audioPrefs.volume * 100);
+    const sfxPct = Math.round(audioPrefs.sfxVolume * 100);
+    const enabledEl = document.getElementById("music-enabled");
+    const volEl = document.getElementById("music-volume");
+    const sfxEl = document.getElementById("sfx-volume");
+    const volVal = document.getElementById("music-volume-value");
+    const sfxVal = document.getElementById("sfx-volume-value");
+    if (enabledEl) enabledEl.checked = audioPrefs.enabled;
+    if (volEl) {
+      volEl.value = String(musicPct);
+      volEl.disabled = !audioPrefs.enabled;
+    }
+    if (sfxEl) sfxEl.value = String(sfxPct);
+    if (volVal) volVal.textContent = musicPct + "%";
+    if (sfxVal) sfxVal.textContent = sfxPct + "%";
+  }
+
+  function applyMusicState() {
+    const audio = document.getElementById("bg-music");
+    if (!audio) return;
+    audio.volume = audioPrefs.volume;
+    audio.muted = !audioPrefs.enabled;
+    updateAudioUI();
+    if (audioPrefs.enabled && audioPrefs.unlocked) {
+      const p = audio.play();
+      if (p && p.catch) p.catch(() => {});
+    } else {
+      audio.pause();
+    }
+  }
+
+  function unlockAudio() {
+    if (audioPrefs.unlocked) return;
+    audioPrefs.unlocked = true;
+    applyMusicState();
+  }
+
+  function playClickSfx() {
+    const base = document.getElementById("sfx-click");
+    if (!base || audioPrefs.sfxVolume <= 0) return;
+    const sfx = base.cloneNode(true);
+    sfx.volume = audioPrefs.sfxVolume;
+    sfx.play().catch(() => {});
+    sfx.addEventListener("ended", () => sfx.remove(), { once: true });
+  }
+
+  function playWinSfx() {
+    const audio = document.getElementById("sfx-win");
+    if (!audio || audioPrefs.sfxVolume <= 0) return;
+    audio.pause();
+    audio.currentTime = 0;
+    audio.volume = audioPrefs.sfxVolume;
+    audio.play().catch(() => {});
+  }
+
+  function playFailSfx() {
+    const audio = document.getElementById("sfx-fail");
+    if (!audio || audioPrefs.sfxVolume <= 0) return;
+    audio.pause();
+    audio.currentTime = 0;
+    audio.volume = audioPrefs.sfxVolume;
+    audio.play().catch(() => {});
+  }
+
+  // Procedural roulette ticks (like case/upgrade sites) — slows with the wheel
+  let spinAudioCtx = null;
+  let spinTickCursor = 0;
+  const SPIN_TICK_DEG = 14;
+
+  function getSpinAudioCtx() {
+    if (spinAudioCtx) return spinAudioCtx;
+    try {
+      spinAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch {
+      spinAudioCtx = null;
+    }
+    return spinAudioCtx;
+  }
+
+  function playSpinTick(speed01) {
+    if (audioPrefs.sfxVolume <= 0) return;
+    const actx = getSpinAudioCtx();
+    if (!actx) return;
+    if (actx.state === "suspended") actx.resume().catch(() => {});
+
+    const speed = Math.max(0, Math.min(1, speed01));
+    const duration = 0.028;
+    const frames = Math.max(32, Math.floor(actx.sampleRate * duration));
+    const buffer = actx.createBuffer(1, frames, actx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < frames; i++) {
+      const env = Math.exp(-i / (frames * 0.12));
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const src = actx.createBufferSource();
+    src.buffer = buffer;
+    const filter = actx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1800 + speed * 3200;
+    filter.Q.value = 6;
+    const gain = actx.createGain();
+    gain.gain.value = (0.06 + speed * 0.16) * 1.5 * audioPrefs.sfxVolume;
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(actx.destination);
+    src.start();
+  }
+
+  function resetSpinTicks() {
+    spinTickCursor = startAngle;
+  }
+
+  function updateSpinTicks(currentAngle, t) {
+    // Instant speed from easeOutQuint derivative ≈ 5*(1-t)^4
+    const speed01 = Math.max(0, Math.min(1, 5 * Math.pow(1 - t, 4) / 5));
+    while (currentAngle - spinTickCursor >= SPIN_TICK_DEG) {
+      spinTickCursor += SPIN_TICK_DEG;
+      playSpinTick(speed01);
+    }
+  }
+
+  let caseTickCursor = 0;
+  const CASE_TICK_PX = 72;
+
+  function resetCaseTicks() {
+    caseTickCursor = caseStripOffset;
+  }
+
+  function updateCaseTicks(offset, t) {
+    const speed01 = Math.max(0, Math.min(1, Math.pow(1 - t, 4)));
+    while (offset - caseTickCursor >= CASE_TICK_PX) {
+      caseTickCursor += CASE_TICK_PX;
+      playSpinTick(speed01);
+    }
+  }
+
+  function syncAudioPanel() {
+    if (!audioPanel) return;
+    if (running && currentTab === "settings") audioPanel.classList.remove("hidden");
+    else audioPanel.classList.add("hidden");
+  }
+
+  function initAudioControls() {
+    loadAudioPrefs();
+    updateAudioUI();
+    applyMusicState();
+
+    document.getElementById("music-enabled")?.addEventListener("change", (e) => {
+      unlockAudio();
+      playClickSfx();
+      audioPrefs.enabled = !!e.target.checked;
+      saveAudioPrefs();
+      applyMusicState();
+    });
+    document.getElementById("music-volume")?.addEventListener("input", (e) => {
+      unlockAudio();
+      audioPrefs.volume = clamp01(Number(e.target.value) / 100);
+      if (audioPrefs.volume > 0) audioPrefs.enabled = true;
+      saveAudioPrefs();
+      applyMusicState();
+    });
+    document.getElementById("sfx-volume")?.addEventListener("input", (e) => {
+      unlockAudio();
+      audioPrefs.sfxVolume = clamp01(Number(e.target.value) / 100);
+      saveAudioPrefs();
+      updateAudioUI();
+    });
+    document.getElementById("sfx-volume")?.addEventListener("change", () => {
+      playClickSfx();
+    });
+
+    document.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button != null && e.button !== 0) return;
+        const el = e.target.closest("button, .auth-tab, .bar-btn, .auth-btn, .guest-btn");
+        if (!el || el.disabled) return;
+        unlockAudio();
+        playClickSfx();
+      },
+      true
+    );
+  }
+
+  initAudioControls();
+
   // Smooth ease: slow start deceleration at end
   function easeOutQuint(t) {
     return 1 - Math.pow(1 - t, 5);
@@ -165,31 +395,60 @@
   }
 
   function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
-    WIDTH = Math.max(1, window.innerWidth);
-    HEIGHT = Math.max(1, window.innerHeight);
+    const vv = window.visualViewport;
+    const cssW = Math.max(1, Math.floor(vv ? vv.width : window.innerWidth));
+    const cssH = Math.max(1, Math.floor(vv ? vv.height : window.innerHeight));
+    WIDTH = cssW;
+    HEIGHT = cssH;
+
+    isPhone = WIDTH < 720 || (WIDTH < 980 && HEIGHT < 760) || ("ontouchstart" in window && WIDTH < 900);
+    layout = isPhone ? "narrow" : "wide";
+
+    // Cap DPR on phones for smoother FPS / cooler battery
+    const rawDpr = window.devicePixelRatio || 1;
+    dpr = isPhone ? Math.min(rawDpr, WIDTH < 400 ? 1.25 : 1.5) : Math.min(rawDpr, 2);
+
     canvas.width = Math.floor(WIDTH * dpr);
     canvas.height = Math.floor(HEIGHT * dpr);
     canvas.style.width = WIDTH + "px";
     canvas.style.height = HEIGHT + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const phone = WIDTH < 720 || (WIDTH < 900 && HEIGHT < 700);
-    layout = phone ? "narrow" : "wide";
-    contentTop = phone ? 120 : 125;
+    // Tab bar height (matches drawTabs)
+    const tabH = layout === "narrow" ? 34 : 36;
+    const tabY = layout === "narrow" ? 48 : 58;
+    const cols = layout === "narrow" ? (WIDTH < 520 ? 3 : 5) : 5;
+    const rows = Math.ceil(5 / cols);
+    const tabsBottom = tabY + rows * (tabH + 5);
+    contentTop = tabsBottom + (layout === "narrow" ? 34 : 40);
 
-    if (phone) {
-      // Leave room below for bet/chance/spin
-      const availH = HEIGHT - contentTop - 170;
-      WHEEL_RADIUS = Math.max(68, Math.min(WIDTH * 0.36, availH * 0.42, 150));
-      CENTER = { x: WIDTH / 2, y: contentTop + WHEEL_RADIUS + 8 };
+    const safeBottom = 8;
+    bottomReserve = layout === "narrow" ? (activeInput ? 250 : 150) : 70;
+
+    if (layout === "narrow") {
+      const controlBlock = activeInput ? 268 : 168;
+      const availH = HEIGHT - contentTop - controlBlock - safeBottom;
+      const landscape = WIDTH > HEIGHT;
+      WHEEL_RADIUS = Math.max(
+        56,
+        Math.min(WIDTH * (landscape ? 0.22 : 0.38), availH * (landscape ? 0.48 : 0.44), landscape ? 110 : 148)
+      );
+      CENTER = {
+        x: landscape ? Math.min(WIDTH * 0.38, WIDTH / 2 - 20) : WIDTH / 2,
+        y: contentTop + WHEEL_RADIUS + (landscape ? 4 : 10),
+      };
     } else {
       WHEEL_RADIUS = Math.max(90, Math.min(WIDTH * 0.22, HEIGHT * 0.28, 220));
       CENTER = { x: WIDTH / 2, y: HEIGHT * 0.52 };
     }
+    outlineThickness = WHEEL_RADIUS < 100 ? 14 : WHEEL_RADIUS < 140 ? 18 : OUTLINE_THICKNESS;
   }
 
   window.addEventListener("resize", resize);
+  window.addEventListener("orientationchange", () => setTimeout(resize, 120));
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", resize);
+  }
 
   function roundRect(x, y, w, h, r, fill, stroke) {
     const radius = Math.min(r, w / 2, h / 2);
@@ -378,10 +637,11 @@
   }
 
   function drawScale() {
-    const tickOuter = WHEEL_RADIUS - OUTLINE_THICKNESS + 2;
-    const tickInner = tickOuter - 10;
-    const textRadius = tickInner - 12;
-    const fontSize = WHEEL_RADIUS < 110 ? 11 : 14;
+    const tickOuter = WHEEL_RADIUS - outlineThickness + 2;
+    const tickInner = tickOuter - (isPhone ? 7 : 10);
+    const textRadius = tickInner - (isPhone ? 9 : 12);
+    const fontSize = WHEEL_RADIUS < 100 ? 10 : WHEEL_RADIUS < 130 ? 12 : 14;
+    const step = isPhone || WHEEL_RADIUS < 120 ? 10 : 5;
 
     function ticks(vals, angleFn) {
       for (const val of vals) {
@@ -389,6 +649,7 @@
         if (angleDeg >= 360) angleDeg -= 360;
         const rad = (angleDeg * Math.PI) / 180;
         const major = val % 10 === 0;
+        if (!major && isPhone) continue;
         const inner = major ? tickInner - 3 : tickInner;
         ctx.beginPath();
         ctx.moveTo(CENTER.x + tickOuter * Math.cos(rad), CENTER.y - tickOuter * Math.sin(rad));
@@ -396,7 +657,7 @@
         ctx.strokeStyle = SCALE_COLOR;
         ctx.lineWidth = major ? 3 : 2;
         ctx.stroke();
-        if (major) {
+        if (major && WHEEL_RADIUS >= 70) {
           const tx = CENTER.x + textRadius * Math.cos(rad);
           const ty = CENTER.y - textRadius * Math.sin(rad);
           ctx.font = `bold ${fontSize}px "Segoe UI", system-ui, sans-serif`;
@@ -409,10 +670,10 @@
     }
 
     const right = [];
-    for (let v = 0; v <= 100; v += 5) right.push(v);
+    for (let v = 0; v <= 100; v += step) right.push(v);
     ticks(right, (v) => 270 + v * 1.8);
     const left = [];
-    for (let v = 100; v >= 0; v -= 5) left.push(v);
+    for (let v = 100; v >= 0; v -= step) left.push(v);
     ticks(left, (v) => 90 + (100 - v) * 1.8);
   }
 
@@ -425,8 +686,8 @@
     ctx.fillStyle = RED;
     ctx.fill();
 
-    const sectorRadius = WHEEL_RADIUS - OUTLINE_THICKNESS / 2 - 1;
-    const steps = Math.max(20, Math.floor(greenDeg));
+    const sectorRadius = WHEEL_RADIUS - outlineThickness / 2 - 1;
+    const steps = Math.max(12, Math.floor(greenDeg / (isPhone ? 2 : 1)));
     ctx.beginPath();
     ctx.moveTo(CENTER.x, CENTER.y);
     for (let i = 0; i <= steps; i++) {
@@ -443,17 +704,18 @@
     ctx.beginPath();
     ctx.arc(CENTER.x, CENTER.y, WHEEL_RADIUS, 0, Math.PI * 2);
     ctx.strokeStyle = OUTLINE_COLOR;
-    ctx.lineWidth = OUTLINE_THICKNESS;
+    ctx.lineWidth = outlineThickness;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(CENTER.x, CENTER.y, WHEEL_RADIUS - OUTLINE_THICKNESS, 0, Math.PI * 2);
+    ctx.arc(CENTER.x, CENTER.y, WHEEL_RADIUS - outlineThickness, 0, Math.PI * 2);
     ctx.strokeStyle = PURPLE;
     ctx.lineWidth = 2;
     ctx.stroke();
 
+    const hub = Math.max(14, Math.min(30, WHEEL_RADIUS * 0.22));
     ctx.beginPath();
-    ctx.arc(CENTER.x, CENTER.y, 30, 0, Math.PI * 2);
+    ctx.arc(CENTER.x, CENTER.y, hub, 0, Math.PI * 2);
     ctx.fillStyle = OUTLINE_COLOR;
     ctx.fill();
     ctx.strokeStyle = PURPLE;
@@ -461,7 +723,7 @@
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(CENTER.x, CENTER.y, 18, 0, Math.PI * 2);
+    ctx.arc(CENTER.x, CENTER.y, hub * 0.6, 0, Math.PI * 2);
     ctx.fillStyle = "#281941";
     ctx.fill();
 
@@ -492,12 +754,12 @@
       ["settings", "НАСТР."],
     ];
     const gap = 5;
-    const tabH = layout === "narrow" ? 32 : 36;
-    const tabY = layout === "narrow" ? 52 : 58;
-    const cols = layout === "narrow" && WIDTH < 420 ? 3 : tabsData.length;
+    const tabH = layout === "narrow" ? 34 : 36;
+    const tabY = layout === "narrow" ? 48 : 58;
+    const cols = layout === "narrow" ? (WIDTH < 520 ? 3 : 5) : tabsData.length;
     const rows = Math.ceil(tabsData.length / cols);
     const available = WIDTH - 24;
-    const tabW = Math.min(layout === "narrow" ? 100 : 118, Math.floor((available - gap * (cols - 1)) / cols));
+    const tabW = Math.min(layout === "narrow" ? 110 : 118, Math.floor((available - gap * (cols - 1)) / cols));
     const totalW = cols * tabW + (cols - 1) * gap;
     const startX = Math.max(12, (WIDTH - totalW) / 2);
 
@@ -522,53 +784,65 @@
       text(label, rect.x + rect.w / 2 - measure(label, fs, false) / 2, rect.y + rect.h / 2 - fs / 2, fs, on ? TAB_TEXT_ACTIVE : TAB_TEXT_INACTIVE, false);
     }
 
-    if (rows > 1) contentTop = Math.max(contentTop, tabY + rows * (tabH + gap) + 28);
+    contentTop = Math.max(contentTop, tabY + rows * (tabH + gap) + (layout === "narrow" ? 34 : 40));
   }
 
   function drawPageTitle(title) {
-    const size = layout === "narrow" ? 28 : 36;
+    const size = layout === "narrow" ? 24 : 36;
     const tw = measure(title, size, true);
     text(title, WIDTH / 2 - tw / 2, contentTop - 8, size, PURPLE, true);
   }
 
   function drawGameHeader(chanceVal) {
     drawPageTitle("ARSENGRADER");
+    if (layout === "narrow" && WIDTH < 380) return;
     const mult = 100 / chanceVal;
     const multLabel = "МНОЖИТЕЛЬ";
     const multValue = `x${mult.toFixed(2)}`;
-    const boxW = Math.max(measure(multLabel, 13, false), measure(multValue, 20, false)) + 20;
-    const bx = WIDTH - boxW - 16;
-    const by = contentTop - 4;
-    // Keep away from exit button
-    if (by > 50) {
-      text(multLabel, bx + (boxW - measure(multLabel, 13, false)) / 2, by, 13, "#9682b4", false);
-      text(multValue, bx + (boxW - measure(multValue, 20, false)) / 2, by + 18, 20, PURPLE, false);
+    const fsL = layout === "narrow" ? 11 : 13;
+    const fsV = layout === "narrow" ? 16 : 20;
+    const boxW = Math.max(measure(multLabel, fsL, false), measure(multValue, fsV, false)) + 16;
+    const bx = layout === "narrow" ? 12 : WIDTH - boxW - 16;
+    const by = contentTop - (layout === "narrow" ? 2 : 4);
+    if (by > 40) {
+      text(multLabel, bx + (boxW - measure(multLabel, fsL, false)) / 2, by, fsL, "#9682b4", false);
+      text(multValue, bx + (boxW - measure(multValue, fsV, false)) / 2, by + 16, fsV, PURPLE, false);
     }
   }
 
   function drawBalanceHud() {
     const balText = String(balance);
     const balLabel = "БАЛАНС";
-    const pad = 12;
-    const w = Math.max(measure(balText, 26, true), measure(balLabel, 13, false)) + pad * 2;
-    const h = 58;
-    const x = WIDTH - w - 16;
-    const y = HEIGHT - h - 14;
+    const pad = layout === "narrow" ? 8 : 12;
+    const valueSize = layout === "narrow" ? 18 : 26;
+    const w = Math.max(measure(balText, valueSize, true), measure(balLabel, 11, false)) + pad * 2;
+    const h = layout === "narrow" ? 40 : 58;
+    let x;
+    let y;
+    if (layout === "narrow") {
+      // Top-right — topbar sits on the left; keep above tabs (tabs ~48)
+      x = WIDTH - w - 8;
+      y = 6;
+    } else {
+      x = WIDTH - w - 16;
+      y = HEIGHT - h - 14;
+    }
     roundRect(x, y, w, h, 10, "#281941", { color: PURPLE, width: 2 });
-    text(balLabel, x + w / 2 - measure(balLabel, 13, false) / 2, y + 8, 13, PURPLE, false);
-    text(balText, x + w / 2 - measure(balText, 26, true) / 2, y + 26, 26, GOLD, true);
+    text(balLabel, x + w / 2 - measure(balLabel, 11, false) / 2, y + 4, 11, PURPLE, false);
+    text(balText, x + w / 2 - measure(balText, valueSize, true) / 2, y + (layout === "narrow" ? 18 : 26), valueSize, GOLD, true);
 
     if (saveStatus) {
-      const sw = measure(saveStatus, 13, false);
-      text(saveStatus, WIDTH / 2 - sw / 2, HEIGHT - 28, 13, "#9682b4", false);
+      const sw = measure(saveStatus, 12, false);
+      const sy = layout === "narrow" ? HEIGHT - 18 : HEIGHT - 28;
+      text(saveStatus, WIDTH / 2 - sw / 2, sy, 12, "#9682b4", false);
     }
   }
 
   function drawGameControls() {
-    const inputW = layout === "narrow" ? Math.min(150, WIDTH * 0.38) : 180;
-    const inputH = 44;
-    const bw = layout === "narrow" ? Math.min(160, WIDTH * 0.4) : 170;
-    const bh = 56;
+    const inputW = layout === "narrow" ? Math.min(168, (WIDTH - 36) / 2) : 180;
+    const inputH = layout === "narrow" ? 48 : 44;
+    const bw = layout === "narrow" ? Math.min(WIDTH - 32, 280) : 170;
+    const bh = layout === "narrow" ? 58 : 56;
     let br, chr, sr;
 
     if (layout === "wide") {
@@ -578,11 +852,14 @@
       chr = { x: lx, y: CENTER.y + 16, w: inputW, h: inputH };
       sr = { x: rx, y: CENTER.y - bh / 2, w: bw, h: bh };
     } else {
-      const rowY = Math.min(HEIGHT - 160, CENTER.y + WHEEL_RADIUS + 28);
-      const gap = 12;
-      br = { x: WIDTH / 2 - inputW - gap / 2, y: rowY, w: inputW, h: inputH };
-      chr = { x: WIDTH / 2 + gap / 2, y: rowY, w: inputW, h: inputH };
-      sr = { x: WIDTH / 2 - bw / 2, y: rowY + 62, w: bw, h: bh };
+      const padBottom = activeInput ? 236 : 22;
+      const rowY = Math.min(HEIGHT - padBottom - 120, CENTER.y + WHEEL_RADIUS + 22);
+      const gap = 10;
+      const totalInputs = inputW * 2 + gap;
+      const startX = (WIDTH - totalInputs) / 2;
+      br = { x: startX, y: rowY, w: inputW, h: inputH };
+      chr = { x: startX + inputW + gap, y: rowY, w: inputW, h: inputH };
+      sr = { x: (WIDTH - bw) / 2, y: rowY + inputH + 18, w: bw, h: bh };
     }
 
     hitAreas.bet = br;
@@ -594,9 +871,10 @@
 
     if (resultText && resultAlpha > 0) {
       ctx.globalAlpha = Math.min(1, resultAlpha);
-      const rw = measure(resultText, 22, true);
-      const ry = layout === "narrow" ? Math.max(contentTop + 8, CENTER.y - WHEEL_RADIUS - 40) : HEIGHT - 120;
-      text(resultText, WIDTH / 2 - rw / 2, ry, 22, resultColor, true);
+      const fs = layout === "narrow" ? 18 : 22;
+      const rw = measure(resultText, fs, true);
+      const ry = layout === "narrow" ? Math.max(contentTop + 4, CENTER.y - WHEEL_RADIUS - 28) : HEIGHT - 120;
+      text(resultText, WIDTH / 2 - rw / 2, ry, fs, resultColor, true);
       ctx.globalAlpha = 1;
     }
   }
@@ -706,23 +984,23 @@
   }
 
   function drawSettingsTab() {
-    drawPageTitle("НАСТРОЙКИ РУЛЕТКИ");
+    drawPageTitle("НАСТРОЙКИ");
     const panelW = Math.min(440, WIDTH - 32);
-    const panelH = 190;
+    const panelH = 160;
     const panel = {
       x: WIDTH / 2 - panelW / 2,
-      y: contentTop + 40,
+      y: contentTop + 28,
       w: panelW,
       h: panelH,
     };
     roundRect(panel.x, panel.y, panel.w, panel.h, 14, INPUT_BG, { color: PURPLE, width: 3 });
 
     const lbl = "Скорость вращения:";
-    text(lbl, panel.x + panel.w / 2 - measure(lbl, 18, false) / 2, panel.y + 24, 18, TEXT, false);
+    text(lbl, panel.x + panel.w / 2 - measure(lbl, 18, false) / 2, panel.y + 18, 18, TEXT, false);
 
     const bw = Math.min(170, (panelW - 40) / 2);
-    const bh = 52;
-    const by = panel.y + 70;
+    const bh = 48;
+    const by = panel.y + 56;
     const nr = { x: panel.x + panel.w / 2 - bw - 8, y: by, w: bw, h: bh };
     const fr = { x: panel.x + panel.w / 2 + 8, y: by, w: bw, h: bh };
     hitAreas.speedNormal = nr;
@@ -733,28 +1011,31 @@
       color: isN ? PURPLE : "#503c78",
       width: 2,
     });
-    text("Стандартная", nr.x + nr.w / 2 - measure("Стандартная", 14, false) / 2, nr.y + 18, 14, isN ? TAB_TEXT_ACTIVE : TAB_TEXT_INACTIVE, false);
+    text("Стандартная", nr.x + nr.w / 2 - measure("Стандартная", 14, false) / 2, nr.y + 16, 14, isN ? TAB_TEXT_ACTIVE : TAB_TEXT_INACTIVE, false);
 
     const isF = wheelSpeed === "fast";
     roundRect(fr.x, fr.y, fr.w, fr.h, 10, isF ? TAB_ACTIVE : TAB_INACTIVE, {
       color: isF ? PURPLE : "#503c78",
       width: 2,
     });
-    text("Быстрая", fr.x + fr.w / 2 - measure("Быстрая", 14, false) / 2, fr.y + 18, 14, isF ? TAB_TEXT_ACTIVE : TAB_TEXT_INACTIVE, false);
+    text("Быстрая", fr.x + fr.w / 2 - measure("Быстрая", 14, false) / 2, fr.y + 16, 14, isF ? TAB_TEXT_ACTIVE : TAB_TEXT_INACTIVE, false);
 
-    const hint = `Время спина: ${spinDuration.toFixed(1)} сек`;
-    text(hint, panel.x + panel.w / 2 - measure(hint, 14, false) / 2, panel.y + panel.h - 32, 14, "#9682b4", false);
+    const hint = `Время спина: ${spinDuration.toFixed(1)} сек  ·  звук ниже`;
+    text(hint, panel.x + panel.w / 2 - measure(hint, 13, false) / 2, panel.y + panel.h - 28, 13, "#9682b4", false);
   }
 
   function drawCasesGrid() {
     drawPageTitle("МАГАЗИН КЕЙСОВ");
-    const cols = WIDTH < 700 ? 1 : 2;
-    const gap = 14;
-    const cw = cols === 1 ? Math.min(260, WIDTH - 40) : Math.min(220, (WIDTH - 40 - gap) / 2);
-    const ch = Math.min(200, (HEIGHT - contentTop - 80 - gap) / 2);
+    const cols = WIDTH < 520 ? 2 : WIDTH < 900 ? 2 : 2;
+    const gap = layout === "narrow" ? 10 : 14;
+    const sidePad = layout === "narrow" ? 14 : 40;
+    const cw = Math.min(layout === "narrow" ? 170 : 240, (WIDTH - sidePad - gap * (cols - 1)) / cols);
+    const rows = Math.ceil(CASES.length / cols);
+    const availH = HEIGHT - contentTop - 70;
+    const ch = Math.min(layout === "narrow" ? 150 : 200, (availH - gap * (rows - 1)) / rows);
     const totalW = cols * cw + (cols - 1) * gap;
     const sx = WIDTH / 2 - totalW / 2;
-    const sy = contentTop + 36;
+    const sy = contentTop + 28;
 
     hitAreas.cases = [];
     for (let i = 0; i < CASES.length; i++) {
@@ -767,24 +1048,30 @@
       hitAreas.cases.push({ rect: r, caseItem });
 
       roundRect(x, y, cw, ch, 12, INPUT_BG);
-      roundRectTop(x, y, cw, Math.min(56, ch * 0.32), 12, caseItem.color);
+      roundRectTop(x, y, cw, Math.min(48, ch * 0.3), 12, caseItem.color);
       roundRect(x, y, cw, ch, 12, null, { color: caseItem.color, width: 3 });
 
-      text(caseItem.icon, r.x + cw / 2 - measure(caseItem.icon, 28, true) / 2, y + 12, 28, "#fff", true);
-      text(caseItem.name, r.x + cw / 2 - measure(caseItem.name, 16, true) / 2, y + 62, 16, "#fff", true);
-      text(String(caseItem.price), r.x + cw / 2 - measure(String(caseItem.price), 24, true) / 2, y + 92, 24, GOLD, true);
+      const iconSize = layout === "narrow" ? 22 : 28;
+      const nameSize = layout === "narrow" ? 13 : 16;
+      const priceSize = layout === "narrow" ? 20 : 24;
+      text(caseItem.icon, r.x + cw / 2 - measure(caseItem.icon, iconSize, true) / 2, y + 10, iconSize, "#fff", true);
+      text(caseItem.name, r.x + cw / 2 - measure(caseItem.name, nameSize, true) / 2, y + (layout === "narrow" ? 48 : 62), nameSize, "#fff", true);
+      text(String(caseItem.price), r.x + cw / 2 - measure(String(caseItem.price), priceSize, true) / 2, y + (layout === "narrow" ? 72 : 92), priceSize, GOLD, true);
 
-      let iy = y + 130;
-      for (const item of caseItem.items.slice(0, 2)) {
-        const t = `${item.name} (${item.chance}%)`;
-        text(t, r.x + cw / 2 - measure(t, 12, false) / 2, iy, 12, RARITY_COLORS[item.rarity], false);
-        iy += 16;
+      if (layout !== "narrow" || ch > 130) {
+        let iy = y + (layout === "narrow" ? 100 : 130);
+        for (const item of caseItem.items.slice(0, layout === "narrow" ? 1 : 2)) {
+          const t = `${item.name} (${item.chance}%)`;
+          const ts = layout === "narrow" ? 11 : 12;
+          text(t, r.x + cw / 2 - measure(t, ts, false) / 2, iy, ts, RARITY_COLORS[item.rarity], false);
+          iy += 15;
+        }
       }
     }
 
     if (resultText && resultAlpha > 0 && currentTab === "cases") {
       ctx.globalAlpha = Math.min(1, resultAlpha);
-      text(resultText, WIDTH / 2 - measure(resultText, 18, true) / 2, HEIGHT - 90, 18, resultColor, true);
+      text(resultText, WIDTH / 2 - measure(resultText, 16, true) / 2, HEIGHT - 70, 16, resultColor, true);
       ctx.globalAlpha = 1;
     }
   }
@@ -892,11 +1179,46 @@
     }
   }
 
+  function syncNumpad() {
+    const pad = document.getElementById("numpad");
+    const label = document.getElementById("numpad-label");
+    if (!pad) return;
+    const show = running && isPhone && (activeInput === "bet" || activeInput === "chance");
+    pad.classList.toggle("hidden", !show);
+    pad.setAttribute("aria-hidden", show ? "false" : "true");
+    if (label) label.textContent = activeInput === "chance" ? "Шанс %" : "Ставка";
+    if (show) resize();
+  }
+
+  function setActiveInput(next) {
+    activeInput = next;
+    syncNumpad();
+    if (isPhone) resize();
+  }
+
+  function applyNumpadKey(key) {
+    if (!activeInput) return;
+    if (key === "ok") {
+      setActiveInput(null);
+      return;
+    }
+    if (key === "back") {
+      if (activeInput === "bet") betStr = betStr.slice(0, -1);
+      else chanceStr = chanceStr.slice(0, -1);
+      return;
+    }
+    if (/^\d$/.test(key)) {
+      if (activeInput === "bet" && betStr.length < 7) betStr += key;
+      else if (activeInput === "chance" && chanceStr.length < 2) chanceStr += key;
+    }
+  }
+
   function setResult(msg, color) {
     resultText = msg;
     resultColor = color;
     resultAlpha = 1.2;
   }
+
 
   function startSpin() {
     const bet = parseInt(betStr, 10);
@@ -933,6 +1255,7 @@
     finalAngle = startAngle + spins * 360 + ((target - startAngle + 360) % 360);
     spinStart = performance.now() / 1000;
     spinning = true;
+    resetSpinTicks();
     resultText = "";
     resultAlpha = 0;
     spinBet = bet;
@@ -951,8 +1274,11 @@
   }
 
   function handleClick(mx, my) {
+    unlockAudio();
+
     if (caseOpening) {
       if (caseResultShown && pointInRect(mx, my, hitAreas.caseClose)) {
+        playClickSfx();
         const winner = caseStrip[caseWinnerIdx];
         balance += winner.value;
         totalWon += winner.value;
@@ -966,14 +1292,17 @@
 
     for (const [tid, tr] of Object.entries(hitAreas.tabs)) {
       if (pointInRect(mx, my, tr)) {
+        playClickSfx();
         currentTab = tid;
-        activeInput = null;
+        setActiveInput(null);
         resultText = "";
+        syncAudioPanel();
         return;
       }
     }
 
     if (currentTab === "clicker" && pointInRect(mx, my, hitAreas.clicker)) {
+      playClickSfx();
       balance += CLICKER_REWARD;
       totalClicks += 1;
       clickerPulse = 1;
@@ -985,10 +1314,12 @@
       scheduleSave();
     } else if (currentTab === "settings") {
       if (pointInRect(mx, my, hitAreas.speedNormal)) {
+        playClickSfx();
         wheelSpeed = "normal";
         spinDuration = SPEED_PRESETS.normal;
         scheduleSave();
       } else if (pointInRect(mx, my, hitAreas.speedFast)) {
+        playClickSfx();
         wheelSpeed = "fast";
         spinDuration = SPEED_PRESETS.fast;
         scheduleSave();
@@ -996,6 +1327,7 @@
     } else if (currentTab === "cases") {
       for (const { rect, caseItem } of hitAreas.cases) {
         if (!pointInRect(mx, my, rect)) continue;
+        playClickSfx();
         if (balance >= caseItem.price) {
           balance -= caseItem.price;
           totalWagered += caseItem.price;
@@ -1010,6 +1342,7 @@
           caseOpening = true;
           caseResultShown = false;
           resultText = "";
+          resetCaseTicks();
           scheduleSave();
         } else {
           setResult("Недостаточно средств!", RED);
@@ -1018,13 +1351,23 @@
       }
     } else if (currentTab === "profile") {
       if (pointInRect(mx, my, hitAreas.logout)) {
+        playClickSfx();
         logoutToAuth();
       }
     } else if (currentTab === "game") {
-      if (pointInRect(mx, my, hitAreas.bet)) activeInput = "bet";
-      else if (pointInRect(mx, my, hitAreas.chance)) activeInput = "chance";
-      else if (pointInRect(mx, my, hitAreas.spin) && !spinning) startSpin();
-      else activeInput = null;
+      if (pointInRect(mx, my, hitAreas.bet)) {
+        playClickSfx();
+        setActiveInput("bet");
+      } else if (pointInRect(mx, my, hitAreas.chance)) {
+        playClickSfx();
+        setActiveInput("chance");
+      } else if (pointInRect(mx, my, hitAreas.spin) && !spinning) {
+        playClickSfx();
+        setActiveInput(null);
+        startSpin();
+      } else {
+        setActiveInput(null);
+      }
     }
   }
 
@@ -1034,9 +1377,33 @@
     handleClick(x, y);
   });
 
+  // Prevent page scroll / rubber-band while playing
+  document.addEventListener(
+    "touchmove",
+    (e) => {
+      if (!running) return;
+      if (e.target && e.target.closest && e.target.closest(".audio-panel, .numpad, .auth-screen")) return;
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+
+  document.getElementById("numpad")?.addEventListener("pointerdown", (e) => {
+    const btn = e.target.closest("button[data-k]");
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    playClickSfx();
+    applyNumpadKey(btn.getAttribute("data-k"));
+  });
+
   window.addEventListener("keydown", (e) => {
     if (!running) return;
     if (e.key === "Escape") {
+      if (activeInput) {
+        setActiveInput(null);
+        return;
+      }
       saveProgress(true).then(() => {
         if (confirm("Выйти из игры?")) showAuth();
       });
@@ -1044,23 +1411,27 @@
     }
     if (!activeInput) return;
     if (e.key === "Enter") {
-      activeInput = null;
+      setActiveInput(null);
       return;
     }
     if (e.key === "Backspace") {
       e.preventDefault();
-      if (activeInput === "bet") betStr = betStr.slice(0, -1);
-      else chanceStr = chanceStr.slice(0, -1);
+      applyNumpadKey("back");
       return;
     }
-    if (/^\d$/.test(e.key)) {
-      if (activeInput === "bet" && betStr.length < 7) betStr += e.key;
-      else if (activeInput === "chance" && chanceStr.length < 2) chanceStr += e.key;
+    if (/^\d$/.test(e.key)) applyNumpadKey(e.key);
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    pageVisible = document.visibilityState !== "hidden";
+    if (pageVisible && running) {
+      frame.last = performance.now();
+      requestAnimationFrame(frame);
     }
   });
 
   function frame(nowMs) {
-    if (!running) return;
+    if (!running || !pageVisible) return;
     const now = nowMs / 1000;
     const dt = Math.min((nowMs - (frame.last || nowMs)) / 1000, 0.05);
     frame.last = nowMs;
@@ -1077,9 +1448,11 @@
       const t = Math.min((now - caseStartTime) / caseDuration, 1);
       const eased = easeOutQuint(t);
       caseStripOffset = -2500 + (caseTargetOffset + 2500) * eased;
+      updateCaseTicks(caseStripOffset, t);
       if (t >= 1) {
         caseStripOffset = caseTargetOffset;
         caseResultShown = true;
+        playWinSfx();
       }
     }
 
@@ -1087,6 +1460,7 @@
       const t = Math.min((now - spinStart) / spinDuration, 1);
       const eased = easeOutQuint(t);
       arrowAngle = startAngle + (finalAngle - startAngle) * eased;
+      updateSpinTicks(arrowAngle, t);
       if (t >= 1) {
         spinning = false;
         arrowAngle = ((finalAngle % 360) + 360) % 360;
@@ -1097,10 +1471,12 @@
           totalWins += 1;
           totalWon += wa;
           if (wa > maxWin) maxWin = wa;
+          playWinSfx();
         } else {
           balance -= spinBet;
           setResult(`ПРОИГРЫШ! -${spinBet}`, RED);
           totalLosses += 1;
+          playFailSfx();
         }
         scheduleSave();
       }
@@ -1145,6 +1521,10 @@
     resize();
     await loadProgressForUser();
     running = true;
+    pageVisible = document.visibilityState !== "hidden";
+    unlockAudio();
+    syncAudioPanel();
+    syncNumpad();
     frame.last = performance.now();
     requestAnimationFrame(frame);
   }
@@ -1153,9 +1533,13 @@
     running = false;
     spinning = false;
     caseOpening = false;
+    setActiveInput(null);
     gameWrap.classList.add("hidden");
     authScreen.classList.remove("hidden");
     currentUser = null;
+    syncAudioPanel();
+    const music = document.getElementById("bg-music");
+    if (music) music.pause();
   }
 
   async function logoutToAuth() {

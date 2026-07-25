@@ -14,6 +14,16 @@ body {
   font-family: "Segoe UI", system-ui, sans-serif;
   color: #f0e6ff;
   touch-action: manipulation;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+button,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .hidden {
@@ -100,7 +110,7 @@ body {
   color: #f0e6ff;
   border-radius: 10px;
   padding: 14px 14px;
-  font-size: 16px;
+  font-size: 16px; /* prevents iOS zoom */
   outline: none;
 }
 
@@ -149,21 +159,23 @@ body {
 
 .game-wrap {
   position: relative;
-  width: 100vw;
+  width: 100%;
+  width: 100dvw;
   height: 100vh;
   height: 100dvh;
+  overflow: hidden;
 }
 
 .topbar {
   position: absolute;
-  top: max(8px, env(safe-area-inset-top));
-  left: 8px;
+  top: max(6px, env(safe-area-inset-top));
+  left: max(6px, env(safe-area-inset-left));
   z-index: 5;
   display: flex;
   align-items: center;
   gap: 6px;
   pointer-events: none;
-  max-width: calc(100vw - 120px);
+  max-width: calc(100% - 16px);
   flex-wrap: wrap;
 }
 
@@ -200,17 +212,186 @@ body {
 
 #game {
   display: block;
+  width: 100%;
+  height: 100%;
   cursor: default;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
-@media (max-width: 600px) {
+.audio-panel {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translate(-50%, -50%);
+  z-index: 8;
+  width: min(420px, calc(100vw - 24px));
+  pointer-events: none;
+}
+
+.audio-panel-card {
+  pointer-events: auto;
+  background: #2d1e46;
+  border: 2px solid #bb86fc;
+  border-radius: 14px;
+  padding: 16px 18px 18px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+}
+
+.audio-panel-card h2 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+  color: #bb86fc;
+  text-align: center;
+}
+
+.audio-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 0.95rem;
+  color: #f0e6ff;
+}
+
+.audio-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #e056fd;
+}
+
+.audio-volume {
+  margin-bottom: 14px;
+}
+
+.audio-volume-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 0.9rem;
+  color: #d8ccee;
+}
+
+.audio-volume input[type="range"] {
+  width: 100%;
+  accent-color: #bb86fc;
+}
+
+.numpad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgba(26, 15, 46, 0.2), rgba(26, 15, 46, 0.96) 18%, #1a0f2e);
+  pointer-events: none;
+}
+
+.numpad:not(.hidden) {
+  pointer-events: auto;
+}
+
+.numpad-label {
+  text-align: center;
+  color: #bb86fc;
+  font-weight: 700;
+  font-size: 0.95rem;
+  margin-bottom: 8px;
+}
+
+.numpad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  max-width: 360px;
+  margin: 0 auto;
+}
+
+.numpad-grid button {
+  min-height: 48px;
+  border: 1px solid #503c78;
+  border-radius: 12px;
+  background: #2d1e46;
+  color: #f0e6ff;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.numpad-grid button:active {
+  background: #3c2d5a;
+  transform: scale(0.97);
+}
+
+.numpad-ok {
+  background: #e056fd !important;
+  color: #1a0f2e !important;
+  border-color: #e056fd !important;
+}
+
+.numpad-back {
+  color: #ff9aa2 !important;
+}
+
+@media (max-width: 720px) {
   .auth-card {
     padding: 20px 16px 14px;
   }
 
   .user-label {
-    max-width: 90px;
+    max-width: 88px;
+    font-size: 0.75rem;
+    padding: 8px 9px;
+  }
+
+  .bar-btn {
+    min-height: 36px;
+    padding: 8px 11px;
+    font-size: 0.78rem;
+  }
+
+  .audio-panel {
+    top: auto;
+    bottom: max(88px, calc(env(safe-area-inset-bottom) + 72px));
+    transform: translateX(-50%);
+    width: min(420px, calc(100vw - 16px));
+  }
+
+  .audio-panel-card {
+    padding: 14px 14px 16px;
+  }
+}
+
+@media (max-width: 720px) and (orientation: landscape) {
+  .topbar {
+    max-width: 55vw;
+  }
+
+  .audio-panel {
+    bottom: 16px;
+    left: auto;
+    right: 12px;
+    transform: none;
+    width: min(280px, 42vw);
+  }
+
+  .numpad-grid {
+    max-width: 420px;
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .numpad-grid button {
+    min-height: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .numpad-grid button:active {
+    transform: none;
   }
 }

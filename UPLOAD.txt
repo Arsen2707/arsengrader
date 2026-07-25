@@ -1,0 +1,41 @@
+========================================
+  KAK ZAGRUZIT' NA GITHUB PAGES
+========================================
+
+Repo: https://github.com/Arsen2707/arsengrader
+Site: https://arsen2707.github.io/arsengrader/
+
+ZAGRUZI VSE FAYLY IZ ETOY PAPKI V KOREN' REPO (root).
+
+OBYAZATEL'NO:
+  index.html         <- glavnaya (otkroetsya po / )
+  arsengrader.html   <- to zhe (zapas)
+  arsengrader.css
+  arsengrader.js
+  api.js
+
+ZVUKI (i v korne, i v papke sounds/):
+  click.mp3
+  music.mp3
+  win.mp3
+  fail.mp3
+  sounds/click.mp3
+  sounds/music.mp3
+  sounds/win.mp3
+  sounds/fail.mp3
+
+NE NUZHNO:
+  otdel'nye papki css/ i js/ — dlya Pages vse plosko
+  server.js — na GitHub Pages servera net
+
+SHAGI:
+1. Otkroy https://github.com/Arsen2707/arsengrader
+2. Add file -> Upload files
+3. Peretashchi VSYo iz papki github-upload (vklyuchaya sounds/)
+4. Commit changes
+5. Settings -> Pages -> Branch: main, Folder: / (root)
+6. Podozhdi 1-2 minuty
+7. Otkroy https://arsen2707.github.io/arsengrader/
+8. Na telefone ochisti kesh / hard refresh
+
+ZIP: C:\Users\User\burmalda-learn\arsengrader-github.zip
